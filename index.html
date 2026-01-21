@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure PDF Splitter</title>
+    <!-- PDF処理ライブラリ (pdf-lib) -->
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <!-- アイコンフォント (Material Icons) -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <!-- フォント (Roboto) -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            /* 落ち着いたブルーグレーの配色 (Material Design Blue Grey) */
+            --primary-color: #546e7a;       /* Blue Grey 600 */
+            --primary-dark: #37474f;        /* Blue Grey 800 */
+            --primary-light: #819ca9;       /* Blue Grey 300 */
+            --accent-color: #26a69a;        /* Teal 400 */
+            --bg-color: #eceff1;            /* Blue Grey 50 */
+            --surface-color: #ffffff;
+            --text-primary: #263238;
+            --text-secondary: #607d8b;
+            --error-color: #e57373;
+            --border-radius: 8px;
+            --shadow-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+            --shadow-2: 0 3px 6px rgba(0,0,0,0.16), 0 3px 6px rgba(0,0,0,0.23);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Roboto', "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+            background: var(--surface-color);
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow-1);
+            overflow: hidden;
+            transition: all 0.3s cubic-bezier(.25,.8,.25,1);
+        }
+
+        .container:hover {
+            box-shadow: var(--shadow-2);
+        }
+
+        /* Header */
+        header {
+            background-color: var(--primary-color);
+            color: white;
+            padding: 24px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 500;
+            letter-spacing: 0.5px;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        /* Upload Area */
+        .upload-area {
+            padding: 32px 24px;
+            text-align: center;
+            border-bottom: 1px solid #eee;
+        }
+
+        .drop-zone {
+            border: 2px dashed var(--primary-light);
+            border-radius: var(--border-radius);
+            padding: 32px 16px;
+            cursor: pointer;
+            transition: background-color 0.2s, border-color 0.2s;
+            position: relative;
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            background-color: #f5f7f8;
+            border-color: var(--primary-color);
+        }
+
+        .drop-zone input[type="file"] {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .icon-large {
+            font-size: 48px;
+            color: var(--primary-light);
+            margin-bottom: 8px;
+        }
+
+        .upload-text {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        /* Controls (Hidden initially) */
+        .controls {
+            padding: 24px;
+            display: none;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 24px;
+            padding: 12px;
+            background-color: #f5f7f8;
+            border-radius: 4px;
+        }
+
+        .file-icon {
+            color: var(--primary-color);
+        }
+
+        .file-details {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .file-name {
+            font-size: 0.9rem;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .page-count {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .input-group {
+            margin-bottom: 24px;
+        }
+
+        .range-inputs {
+            display: flex;
+            gap: 16px;
+            align-items: flex-end;
+        }
+
+        .input-wrapper {
+            flex: 1;
+        }
+
+        label {
+            display: block;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 8px 0;
+            border: none;
+            border-bottom: 2px solid var(--primary-light);
+            font-size: 1rem;
+            color: var(--text-primary);
+            outline: none;
+            transition: border-color 0.2s;
+            background: transparent;
+        }
+
+        input[type="number"]:focus {
+            border-color: var(--accent-color);
+        }
+
+        .separator {
+            padding-bottom: 8px;
+            color: var(--text-secondary);
+        }
+
+        /* Action Buttons */
+        .btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            cursor: pointer;
+            transition: background-color 0.2s, box-shadow 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+            box-shadow: 0 2px 2px 0 rgba(0,0,0,0.14), 0 1px 5px 0 rgba(0,0,0,0.12);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+            box-shadow: 0 4px 5px 0 rgba(0,0,0,0.14), 0 1px 10px 0 rgba(0,0,0,0.12);
+        }
+
+        .btn-primary:disabled {
+            background-color: #cfd8dc;
+            color: #90a4ae;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .btn-reset {
+            background: transparent;
+            color: var(--text-secondary);
+            margin-top: 12px;
+            font-size: 0.8rem;
+        }
+        
+        .btn-reset:hover {
+            color: var(--text-primary);
+            text-decoration: underline;
+        }
+
+        /* Feedback */
+        #message-area {
+            margin-top: 16px;
+            text-align: center;
+            font-size: 0.85rem;
+            min-height: 20px;
+        }
+
+        .text-error { color: var(--error-color); }
+        .text-success { color: var(--accent-color); }
+
+        /* Loader */
+        .loader {
+            display: none;
+            width: 18px;
+            height: 18px;
+            border: 2px solid #ffffff;
+            border-bottom-color: transparent;
+            border-radius: 50%;
+            animation: rotate 1s linear infinite;
+        }
+
+        @keyframes rotate {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1><span class="material-icons">content_cut</span> PDF Splitter</h1>
+        </header>
+
+        <div class="upload-area" id="upload-view">
+            <div class="drop-zone" id="drop-zone">
+                <input type="file" id="file-input" accept="application/pdf">
+                <span class="material-icons icon-large">cloud_upload</span>
+                <div class="upload-text">PDFファイルをここにドロップ<br>またはクリックして選択</div>
+            </div>
+        </div>
+
+        <div class="controls" id="controls-view">
+            <div class="file-info">
+                <span class="material-icons file-icon">description</span>
+                <div class="file-details">
+                    <div class="file-name" id="file-name-display">filename.pdf</div>
+                    <div class="page-count">全 <span id="total-pages">-</span> ページ</div>
+                </div>
+            </div>
+
+            <div class="input-group">
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">抽出する範囲を指定してください</p>
+                <div class="range-inputs">
+                    <div class="input-wrapper">
+                        <label for="start-page">開始</label>
+                        <input type="number" id="start-page" min="1" value="1">
+                    </div>
+                    <div class="separator">~</div>
+                    <div class="input-wrapper">
+                        <label for="end-page">終了</label>
+                        <input type="number" id="end-page" min="1" value="1">
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" id="split-btn">
+                <span class="btn-text">PDFを抽出・保存</span>
+                <div class="loader" id="loader"></div>
+            </button>
+            
+            <button class="btn btn-reset" id="reset-btn">別のファイルを選択</button>
+            
+            <div id="message-area"></div>
+        </div>
+    </div>
+
+    <script>
+        const { PDFDocument } = PDFLib;
+
+        // Elements
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const uploadView = document.getElementById('upload-view');
+        const controlsView = document.getElementById('controls-view');
+        
+        const fileNameDisplay = document.getElementById('file-name-display');
+        const totalPagesSpan = document.getElementById('total-pages');
+        const startPageInput = document.getElementById('start-page');
+        const endPageInput = document.getElementById('end-page');
+        
+        const splitBtn = document.getElementById('split-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const messageArea = document.getElementById('message-area');
+        const loader = document.getElementById('loader');
+        const btnText = document.querySelector('.btn-text');
+
+        let originalPdfBytes = null;
+        let pdfDoc = null;
+        let totalPageCount = 0;
+
+        // Event Listeners for Drag & Drop Visuals
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('dragover');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+            });
+        });
+
+        // File Load Logic
+        fileInput.addEventListener('change', handleFileSelect);
+
+        async function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (file.type !== 'application/pdf') {
+                alert('PDFファイルのみ対応しています。');
+                return;
+            }
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                originalPdfBytes = new Uint8Array(arrayBuffer);
+                
+                // Load PDF to get info
+                pdfDoc = await PDFDocument.load(originalPdfBytes);
+                totalPageCount = pdfDoc.getPageCount();
+
+                // UI Update
+                fileNameDisplay.textContent = file.name;
+                totalPagesSpan.textContent = totalPageCount;
+                
+                // Set Inputs
+                startPageInput.max = totalPageCount;
+                endPageInput.max = totalPageCount;
+                startPageInput.value = 1;
+                endPageInput.value = totalPageCount; // Default to full range
+
+                // Switch View
+                uploadView.classList.add('hidden');
+                controlsView.style.display = 'block';
+                messageArea.textContent = '';
+                
+            } catch (err) {
+                console.error(err);
+                alert('PDFの読み込みに失敗しました。パスワード付きPDFは解除してからアップロードしてください。');
+            }
+        }
+
+        // Split Process
+        splitBtn.addEventListener('click', async () => {
+            if (!pdfDoc) return;
+
+            const start = parseInt(startPageInput.value);
+            const end = parseInt(endPageInput.value);
+
+            // Validation
+            if (isNaN(start) || isNaN(end) || start < 1 || end > totalPageCount || start > end) {
+                showMessage('有効なページ範囲を指定してください', 'text-error');
+                return;
+            }
+
+            setProcessing(true);
+
+            try {
+                // Create new PDF
+                const newPdf = await PDFDocument.create();
+                
+                // Create index array (0-based)
+                const indices = [];
+                for(let i = start; i <= end; i++) {
+                    indices.push(i - 1);
+                }
+
+                // Copy pages
+                const copiedPages = await newPdf.copyPages(pdfDoc, indices);
+                copiedPages.forEach(page => newPdf.addPage(page));
+
+                // Serialize
+                const pdfBytes = await newPdf.save();
+
+                // Download
+                const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = `split_${start}-${end}_${fileNameDisplay.textContent}`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                showMessage('ダウンロード完了', 'text-success');
+
+            } catch (err) {
+                console.error(err);
+                showMessage('処理中にエラーが発生しました', 'text-error');
+            } finally {
+                setProcessing(false);
+            }
+        });
+
+        // Reset
+        resetBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            originalPdfBytes = null;
+            pdfDoc = null;
+            uploadView.classList.remove('hidden');
+            controlsView.style.display = 'none';
+        });
+
+        // UI Helpers
+        function showMessage(msg, className) {
+            messageArea.textContent = msg;
+            messageArea.className = className;
+        }
+
+        function setProcessing(isProcessing) {
+            if (isProcessing) {
+                loader.style.display = 'block';
+                btnText.style.display = 'none';
+                splitBtn.disabled = true;
+                resetBtn.style.pointerEvents = 'none';
+            } else {
+                loader.style.display = 'none';
+                btnText.style.display = 'block';
+                splitBtn.disabled = false;
+                resetBtn.style.pointerEvents = 'auto';
+            }
+        }
+    </script>
+</body>
+</html>
